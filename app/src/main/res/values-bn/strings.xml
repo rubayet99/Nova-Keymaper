@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nova Keymapper</string>
+    <string name="app_brand_display">নোভা কীম্যাপার</string>
+    <string name="accessibility_service_label">নোভা কীম্যাপার জেসচার সার্ভিস</string>
+    <string name="accessibility_service_description">নোভা কীম্যাপারের ব্যবহারকারী-নিয়ন্ত্রিত জেসচার পরীক্ষার জন্য সার্ভিস। এটি স্ক্রিনের টেক্সট, পাসওয়ার্ড বা অন্য অ্যাপের তথ্য পড়ে না।</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">হোম</string>
+    <string name="nav_games">গেমস</string>
+    <string name="nav_mapper">ম্যাপার</string>
+    <string name="nav_devices">ডিভাইস</string>
+    <string name="nav_settings">সেটিংস</string>
+
+    <!-- Common Actions -->
+    <string name="action_refresh">রিফ্রেশ</string>
+    <string name="action_save">সংরক্ষণ</string>
+    <string name="action_cancel">বাতিল</string>
+    <string name="action_delete">মুছুন</string>
+    <string name="action_duplicate">ডুপ্লিকেট</string>
+    <string name="action_export">JSON এক্সপোর্ট</string>
+    <string name="action_import">JSON ইমপোর্ট</string>
+    <string name="action_back">ফিরে যান</string>
+    <string name="action_verify">যাচাই করুন</string>
+    <string name="action_open_settings">সেটিংস খুলুন</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nova Keymapper</string>
+    <string name="app_brand_display">NOVA KEYMAPPER</string>
+    <string name="accessibility_service_label">Nova Keymapper Gesture Service</string>
+    <string name="accessibility_service_description">User-controlled gesture dispatch for Nova Keymapper verification tests and supported control actions. This service does not read screen text, passwords, or unrelated app content.</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_games">Games</string>
+    <string name="nav_mapper">Mapper</string>
+    <string name="nav_devices">Devices</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common Actions -->
+    <string name="action_refresh">Refresh</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_export">Export JSON</string>
+    <string name="action_import">Import JSON</string>
+    <string name="action_back">Back</string>
+    <string name="action_verify">Verify</string>
+    <string name="action_open_settings">Open Settings</string>
+</resources>

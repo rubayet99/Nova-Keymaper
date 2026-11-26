@@ -1,0 +1,6 @@
+{
+  "name": "Nova Keymapper",
+  "description": "External keyboard and mouse configuration, visual control layout editor, hardware device diagnostics, and supported input backend manager for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
