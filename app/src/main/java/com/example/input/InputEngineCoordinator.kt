@@ -131,9 +131,25 @@ class InputEngineCoordinator(
             ActionType.CAMERA_LOOK_EXPERIMENTAL -> {
                 ControlCapabilityAssessment(
                     control = control,
-                    state = CapabilityState.UNAVAILABLE,
-                    executableBackendId = null,
-                    reason = "Experimental configuration only. Universal relative mouse camera-look is not supported via Accessibility or unprivileged APIs.",
+                    state = CapabilityState.LIMITED,
+                    executableBackendId = "adb_uid2000_daemon",
+                    reason = "Requires UID 2000 Wireless Debugging Daemon (1-Click Activate) for 360-degree relative pointer camera rotation.",
+                )
+            }
+            ActionType.MACRO_COMBO -> {
+                ControlCapabilityAssessment(
+                    control = control,
+                    state = if (accReady) CapabilityState.VERIFIED else CapabilityState.LIMITED,
+                    executableBackendId = if (accReady) accessibilityBackend.id else "adb_uid2000_daemon",
+                    reason = "Multi-step macro/combo sequence executed via UID 2000 Daemon or Accessibility gesture dispatch.",
+                )
+            }
+            ActionType.MOBA_SMART_CAST -> {
+                ControlCapabilityAssessment(
+                    control = control,
+                    state = CapabilityState.LIMITED,
+                    executableBackendId = "adb_uid2000_daemon",
+                    reason = "Directional MOBA skill casting aimed toward live mouse cursor vector via UID 2000 Daemon.",
                 )
             }
         }

@@ -146,6 +146,9 @@ data class AppPreferences(
     val pointerPro: PointerProConfig = PointerProConfig(),
     val hudPro: HudProConfig = HudProConfig(),
     val fpsView: FpsViewConfig = FpsViewConfig(),
+    val gameOnlyOverlayMode: Boolean = true,
+    val barrelRecoilSpeed: Float = 0f,
+    val barrelRecoilDelayMs: Int = 80,
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -214,6 +217,11 @@ class AppPreferencesRepository(private val context: Context) {
         val FPS_PREVENT_FREEZE = booleanPreferencesKey("fps_prevent_freeze")
         val FPS_PREMIUM_SENS = booleanPreferencesKey("fps_premium_sens")
         val FPS_COUNTER_ACCEL = booleanPreferencesKey("fps_counter_accel")
+
+        // GG Mouse Pro Game-Only Overlay & Barrel Control
+        val GAME_ONLY_OVERLAY = booleanPreferencesKey("game_only_overlay_mode")
+        val BARREL_RECOIL_SPEED = floatPreferencesKey("barrel_recoil_speed")
+        val BARREL_RECOIL_DELAY_MS = intPreferencesKey("barrel_recoil_delay_ms")
     }
 
     val preferences: Flow<AppPreferences> = context.novaDataStore.data.map { prefs ->
@@ -292,6 +300,9 @@ class AppPreferencesRepository(private val context: Context) {
                 premiumSensitivity = prefs[Keys.FPS_PREMIUM_SENS] ?: true,
                 counterAcceleration = prefs[Keys.FPS_COUNTER_ACCEL] ?: true,
             ),
+            gameOnlyOverlayMode = prefs[Keys.GAME_ONLY_OVERLAY] ?: true,
+            barrelRecoilSpeed = prefs[Keys.BARREL_RECOIL_SPEED] ?: 0f,
+            barrelRecoilDelayMs = prefs[Keys.BARREL_RECOIL_DELAY_MS] ?: 80,
         )
     }
 
@@ -428,6 +439,17 @@ class AppPreferencesRepository(private val context: Context) {
             it[Keys.FPS_PREVENT_FREEZE] = config.preventViewFreezing
             it[Keys.FPS_PREMIUM_SENS] = config.premiumSensitivity
             it[Keys.FPS_COUNTER_ACCEL] = config.counterAcceleration
+        }
+    }
+
+    suspend fun setGameOnlyOverlayMode(enabled: Boolean) {
+        context.novaDataStore.edit { it[Keys.GAME_ONLY_OVERLAY] = enabled }
+    }
+
+    suspend fun setBarrelControl(speedPxPerSec: Float, delayMs: Int) {
+        context.novaDataStore.edit {
+            it[Keys.BARREL_RECOIL_SPEED] = speedPxPerSec.coerceIn(0f, 1200f)
+            it[Keys.BARREL_RECOIL_DELAY_MS] = delayMs.coerceIn(0, 1000)
         }
     }
 

@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
+import com.example.adb.AdbAutoActivator
+import com.example.adb.AdbDiscoveredPorts
+import com.example.adb.DaemonActivationState
+import com.example.adb.PairingResult
 import com.example.core.database.NovaRepository
 import com.example.core.datastore.ActivationMode
 import com.example.core.datastore.AppPreferences
@@ -65,7 +69,11 @@ class NovaMainViewModel(
     private val preferencesRepo: AppPreferencesRepository,
     private val installedAppsRepo: InstalledAppsRepository,
     val inputEngine: InputEngineCoordinator,
+    val adbActivator: AdbAutoActivator,
 ) : ViewModel() {
+
+    val adbActivationState: StateFlow<DaemonActivationState> = adbActivator.state
+    val discoveredAdbPorts: StateFlow<AdbDiscoveredPorts> = adbActivator.mdnsDiscovery.discovered
 
     val preferences: StateFlow<AppPreferences> = preferencesRepo.preferences.stateIn(
         scope = viewModelScope,
@@ -209,11 +217,90 @@ class NovaMainViewModel(
     fun refreshSystemState() {
         viewModelScope.launch {
             _systemChecks.value = SystemSettingsInspector.inspect(appContext)
+            adbActivator.refreshStatus()
             val snap = inputEngine.refreshAll()
             snap.connectedDevices.filter { it.isExternal }.forEach { dev ->
                 repository.recordDeviceSnapshot(dev)
             }
         }
+    }
+
+    fun activateOneClick(manualPort: Int? = null) {
+        viewModelScope.launch {
+            val ok = adbActivator.activateOneClick(manualConnectPort = manualPort)
+            if (ok) {
+                val active = activeProfile.value
+                if (active != null) {
+                    pushProfileToDaemon(active)
+                }
+                _statusBanner.value = "UID 2000 Input Daemon activated! Ready to play."
+            } else {
+                _statusBanner.value = adbActivator.state.value.lastError
+                    ?: "Could not activate daemon. Check Wireless Debugging."
+            }
+            refreshSystemState()
+        }
+    }
+
+    fun pairWirelessAdb(code: String, manualPort: Int? = null) {
+        viewModelScope.launch {
+            when (val res = adbActivator.pairOnce(pairingCode = code, manualPort = manualPort)) {
+                is PairingResult.Success -> {
+                    _statusBanner.value = "Paired permanently (RSA ${res.fingerprint}). Running 1-click activate..."
+                    adbActivator.activateOneClick()
+                    refreshSystemState()
+                }
+                is PairingResult.Failure -> {
+                    _statusBanner.value = res.reason
+                }
+            }
+        }
+    }
+
+    fun postInlinePairingNotification(): Boolean {
+        val posted = adbActivator.pairingManager.showPairingNotification()
+        _statusBanner.value = if (posted) {
+            "Pairing notification posted! Open Developer Options and enter the 6-digit code in the notification."
+        } else {
+            "Grant Notification permission first to use Inline Notification Pairing."
+        }
+        return posted
+    }
+
+    fun startAdbPortScanner() = adbActivator.startPortScanner()
+    fun stopAdbPortScanner() = adbActivator.stopPortScanner()
+
+    fun stopUid2000Daemon() {
+        viewModelScope.launch {
+            adbActivator.stopDaemon()
+            _statusBanner.value = "UID 2000 Daemon stopped."
+            refreshSystemState()
+        }
+    }
+
+    fun revokeAdbKeys() {
+        adbActivator.revokeKeys()
+        _statusBanner.value = "Persisted RSA keys revoked & regenerated."
+    }
+
+    fun toggleDaemonPointerLock() {
+        viewModelScope.launch {
+            val locked = adbActivator.daemonClient.togglePointerLock()
+            _statusBanner.value = if (locked) "FPS Pointer Lock ENABLED" else "Pointer Lock disabled (Cursor Mode)"
+            adbActivator.refreshStatus()
+        }
+    }
+
+    private suspend fun pushProfileToDaemon(profile: KeymapProfile) {
+        val dm = appContext.resources.displayMetrics
+        val prefs = preferences.value
+        adbActivator.daemonClient.pushProfile(
+            profile = profile,
+            screenWidthPx = dm.widthPixels,
+            screenHeightPx = dm.heightPixels,
+            fpsConfig = prefs.fpsView,
+            pointerPro = prefs.pointerPro,
+        )
     }
 
     fun refreshInstalledApps() {
@@ -275,18 +362,45 @@ class NovaMainViewModel(
     fun launchGame(context: Context, packageName: String, gameName: String = "") {
         val snap = engineSnapshot.value
         val prefs = preferences.value
+        val matchedProfile = profiles.value.firstOrNull { it.gamePackageName == packageName }
+            ?: activeProfile.value
+        val label = matchedProfile?.profileName ?: gameName.ifBlank { "Nova HUD" }
+        val profileJson = matchedProfile?.let { ProfileJsonCodec.encode(it) }
+
+        // Automatically trigger 1-click activation if paired & inactive, then push profile to daemon
+        viewModelScope.launch {
+            val actState = adbActivator.state.value
+            if (!actState.daemonHealth.isAlive && actState.isPaired) {
+                adbActivator.activateOneClick()
+            }
+            if (matchedProfile != null && adbActivator.state.value.daemonHealth.isAlive) {
+                pushProfileToDaemon(matchedProfile)
+                if (prefs.barrelRecoilSpeed > 0f) {
+                    adbActivator.daemonClient.updateBarrelControl(
+                        prefs.barrelRecoilSpeed,
+                        prefs.barrelRecoilDelayMs.toLong(),
+                    )
+                }
+            }
+        }
+
         if (snap.overlayPermissionGranted) {
-            val matchedProfile = profiles.value.firstOrNull { it.gamePackageName == packageName }
-                ?: activeProfile.value
-            val label = matchedProfile?.profileName ?: gameName.ifBlank { "Nova HUD" }
+            val daemonLabel = if (adbActivator.state.value.daemonHealth.isAlive) "UID 2000" else snap.activeBackendState.name
             FloatingToolbarService.start(
                 context = context,
                 profileName = label,
-                backendStatus = snap.activeBackendState.name,
+                backendStatus = daemonLabel,
                 crosshair = prefs.crosshair,
                 smartModeEnabled = prefs.smartMode.enabled,
                 showPerfOverlay = prefs.hudPro.showDeviceInfoMonitor || prefs.hudPro.showPerfOverlay,
                 keepScreenOn = prefs.hudPro.keepScreenOn,
+                profileJson = profileJson,
+                overlayOpacity = prefs.toolbarOpacity,
+                gameOnlyMode = prefs.gameOnlyOverlayMode,
+                targetGamePackage = packageName,
+                allowedGamePackages = prefs.addedGamePackages + packageName,
+                barrelRecoilSpeed = prefs.barrelRecoilSpeed,
+                barrelRecoilDelayMs = prefs.barrelRecoilDelayMs,
             )
         }
         val ok = installedAppsRepo.launchApp(packageName)
@@ -441,15 +555,25 @@ class NovaMainViewModel(
                 return
             }
             val profileLabel = activeProfile.value?.profileName ?: "Nova HUD"
+            val profileJson = activeProfile.value?.let { ProfileJsonCodec.encode(it) }
             FloatingToolbarService.start(
                 context = context,
                 profileName = profileLabel,
-                backendStatus = snap.activeBackendState.name,
+                backendStatus = if (adbActivator.state.value.daemonHealth.isAlive) "UID 2000" else snap.activeBackendState.name,
                 crosshair = prefs.crosshair,
                 smartModeEnabled = prefs.smartMode.enabled,
                 showPerfOverlay = prefs.hudPro.showDeviceInfoMonitor || prefs.hudPro.showPerfOverlay,
                 keepScreenOn = prefs.hudPro.keepScreenOn,
+                profileJson = profileJson,
+                overlayOpacity = prefs.toolbarOpacity,
+                gameOnlyMode = prefs.gameOnlyOverlayMode,
+                allowedGamePackages = prefs.addedGamePackages,
+                barrelRecoilSpeed = prefs.barrelRecoilSpeed,
+                barrelRecoilDelayMs = prefs.barrelRecoilDelayMs,
             )
+            if (prefs.gameOnlyOverlayMode) {
+                _statusBanner.value = "Floating HUD armed — will appear automatically when you open a game."
+            }
         } else {
             FloatingToolbarService.stop(context)
         }
@@ -471,6 +595,10 @@ class NovaMainViewModel(
             smartModeEnabled = prefs.smartMode.enabled,
             showPerfOverlay = prefs.hudPro.showDeviceInfoMonitor || prefs.hudPro.showPerfOverlay,
             keepScreenOn = prefs.hudPro.keepScreenOn,
+            gameOnlyMode = prefs.gameOnlyOverlayMode,
+            allowedGamePackages = prefs.addedGamePackages,
+            barrelRecoilSpeed = prefs.barrelRecoilSpeed,
+            barrelRecoilDelayMs = prefs.barrelRecoilDelayMs,
         )
     }
 
@@ -483,6 +611,18 @@ class NovaMainViewModel(
     }
     fun setTouchCompatibleMode(enabled: Boolean) = viewModelScope.launch {
         preferencesRepo.setTouchCompatibleMode(enabled)
+    }
+    fun setGameOnlyOverlayMode(enabled: Boolean) = viewModelScope.launch {
+        preferencesRepo.setGameOnlyOverlayMode(enabled)
+        _statusBanner.value = if (enabled) {
+            "Game-Only Overlay ON — floating icon appears only inside games."
+        } else {
+            "Game-Only Overlay OFF — floating icon stays visible everywhere."
+        }
+    }
+    fun setBarrelControl(speedPxPerSec: Float, delayMs: Int) = viewModelScope.launch {
+        preferencesRepo.setBarrelControl(speedPxPerSec, delayMs)
+        adbActivator.daemonClient.updateBarrelControl(speedPxPerSec, delayMs.toLong())
     }
     fun setMouseCursor(style: MouseCursorStyle, scale: Float) = viewModelScope.launch {
         preferencesRepo.setMouseCursor(style, scale)
@@ -547,6 +687,7 @@ class NovaMainViewModel(
                 preferencesRepo = container.preferences,
                 installedAppsRepo = container.installedApps,
                 inputEngine = container.inputEngine,
+                adbActivator = container.adbActivator,
             ) as T
     }
 }

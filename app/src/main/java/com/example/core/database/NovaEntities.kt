@@ -1,29 +1,14 @@
 package com.example.core.database
 
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.ForeignKey
-import androidx.room.Index
-import androidx.room.PrimaryKey
-import androidx.room.Relation
-
-@Entity(
-    tableName = "games",
-    indices = [Index(value = ["packageName"], unique = true)],
-)
 data class GameEntity(
-    @PrimaryKey val packageName: String,
+    val packageName: String,
     val gameName: String,
     val iconReference: String = "",
     val lastSeenAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(
-    tableName = "profiles",
-    indices = [Index(value = ["gamePackageName"]), Index(value = ["updatedAt"])],
-)
 data class ProfileEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val gamePackageName: String,
     val gameName: String,
     val profileName: String,
@@ -40,20 +25,8 @@ data class ProfileEntity(
     val referenceImageUri: String? = null,
 )
 
-@Entity(
-    tableName = "controls",
-    foreignKeys = [
-        ForeignKey(
-            entity = ProfileEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["profileId"],
-            onDelete = ForeignKey.CASCADE,
-        ),
-    ],
-    indices = [Index(value = ["profileId"])],
-)
 data class ControlEntity(
-    @PrimaryKey val uid: String, // "$profileId::$controlId"
+    val uid: String, // "$profileId::$controlId"
     val controlId: String,
     val profileId: String,
     val name: String,
@@ -72,20 +45,8 @@ data class ControlEntity(
     val runtimeRequirement: String,
 )
 
-@Entity(
-    tableName = "sensitivity",
-    foreignKeys = [
-        ForeignKey(
-            entity = ProfileEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["profileId"],
-            onDelete = ForeignKey.CASCADE,
-        ),
-    ],
-    indices = [Index(value = ["profileId"], unique = true)],
-)
 data class SensitivityEntity(
-    @PrimaryKey val profileId: String,
+    val profileId: String,
     val x: Float = 1.0f,
     val y: Float = 1.0f,
     val invertX: Boolean = false,
@@ -93,21 +54,16 @@ data class SensitivityEntity(
     val smoothing: Float = 0.0f,
 )
 
-@Entity(tableName = "device_snapshots")
 data class DeviceSnapshotEntity(
-    @PrimaryKey val descriptorHash: String,
+    val descriptorHash: String,
     val displayName: String,
     val sources: String,
     val capabilities: String,
     val lastDetectedAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(
-    tableName = "sessions",
-    indices = [Index(value = ["profileId"]), Index(value = ["startedAt"])],
-)
 data class SessionEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val id: Long = 0L,
     val gamePackage: String,
     val profileId: String,
     val startedAt: Long,
@@ -116,9 +72,7 @@ data class SessionEntity(
 )
 
 data class ProfileWithDetails(
-    @Embedded val profile: ProfileEntity,
-    @Relation(parentColumn = "id", entityColumn = "profileId")
+    val profile: ProfileEntity,
     val controls: List<ControlEntity>,
-    @Relation(parentColumn = "id", entityColumn = "profileId")
     val sensitivity: SensitivityEntity?,
 )

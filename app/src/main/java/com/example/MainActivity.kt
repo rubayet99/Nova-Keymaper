@@ -162,6 +162,8 @@ fun NovaKeymapperApp(
     val toolbarRunning by mainViewModel.toolbarRunning.collectAsStateWithLifecycle()
     val statusBanner by mainViewModel.statusBanner.collectAsStateWithLifecycle()
     val lastError by mainViewModel.lastError.collectAsStateWithLifecycle()
+    val adbState by mainViewModel.adbActivationState.collectAsStateWithLifecycle()
+    val discoveredAdbPorts by mainViewModel.discoveredAdbPorts.collectAsStateWithLifecycle()
     val editorState by editorViewModel.state.collectAsStateWithLifecycle()
 
     // Re-check real OS settings & permissions whenever returning from Android Settings
@@ -307,9 +309,12 @@ fun NovaKeymapperApp(
                                 MainPageScreen(
                                     snapshot = snapshot,
                                     systemChecks = systemChecks,
+                                    adbState = adbState,
                                     selectedActivationMode = preferences.activationMode,
                                     myGames = myAddedGames,
                                     activeProfile = activeProfile,
+                                    onOneClickActivate = { mainViewModel.activateOneClick() },
+                                    onStopDaemon = mainViewModel::stopUid2000Daemon,
                                     onSelectActivationMode = mainViewModel::setActivationMode,
                                     onOpenWirelessTool = { navController.navigate(NovaRoutes.WIRELESS_TOOL) },
                                     onOpenActivationCenter = { navController.navigate(NovaRoutes.ACTIVATION) },
@@ -387,6 +392,7 @@ fun NovaKeymapperApp(
                                     onOpenActivationCenter = { navController.navigate(NovaRoutes.ACTIVATION) },
                                     onOpenPermissions = { navController.navigate(NovaRoutes.PERMISSIONS) },
                                     onSetTouchCompatible = mainViewModel::setTouchCompatibleMode,
+                                    onSetGameOnlyOverlay = mainViewModel::setGameOnlyOverlayMode,
                                     onSetMouseCursor = mainViewModel::setMouseCursor,
                                     onToggleToolbar = { enable -> mainViewModel.toggleFloatingToolbar(context, enable) },
                                     onOpenDiagnostics = { navController.navigate(NovaRoutes.DIAGNOSTICS) },
@@ -417,8 +423,15 @@ fun NovaKeymapperApp(
                             composable(NovaRoutes.WIRELESS_TOOL) {
                                 WirelessActivationScreen(
                                     systemChecks = systemChecks,
-                                    engineSnapshot = snapshot,
-                                    shizukuBackend = mainViewModel.inputEngine.shizukuBackend,
+                                    adbState = adbState,
+                                    discoveredPorts = discoveredAdbPorts,
+                                    onStartPortScanner = mainViewModel::startAdbPortScanner,
+                                    onStopPortScanner = mainViewModel::stopAdbPortScanner,
+                                    onPairOnce = mainViewModel::pairWirelessAdb,
+                                    onActivateOneClick = mainViewModel::activateOneClick,
+                                    onStopDaemon = mainViewModel::stopUid2000Daemon,
+                                    onPostPairingNotification = mainViewModel::postInlinePairingNotification,
+                                    onRevokeKeys = mainViewModel::revokeAdbKeys,
                                     onRefresh = mainViewModel::refreshSystemState,
                                     onOpenFullActivationCenter = { navController.navigate(NovaRoutes.ACTIVATION) },
                                     onDone = { navController.popBackStack() },

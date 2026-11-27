@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.AutoAwesomeMotion
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ControlCamera
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
@@ -364,9 +365,19 @@ fun MappingEditorScreen(
                                     showDynamicScenePopup = false
                                 }
                             },
-                            onTap = {
-                                showAddPalette = false
-                                showDynamicScenePopup = false
+                            onTap = { offset ->
+                                if (showAddPalette || showDynamicScenePopup) {
+                                    showAddPalette = false
+                                    showDynamicScenePopup = false
+                                } else {
+                                    // GG Mouse Pro style: clicking/tapping empty space immediately spawns a new key
+                                    val nx = CoordinateNormalizer.toNormalized(offset.x, canvasWidthPx)
+                                    val ny = CoordinateNormalizer.toNormalized(offset.y, canvasHeightPx)
+                                    val created = onAddControlAt(ControlType.TAP_POINT, nx, ny, "Touch", "?")
+                                    if (created != null) {
+                                        pendingBindControlId = created.id
+                                    }
+                                }
                             },
                         )
                     },
@@ -575,11 +586,33 @@ fun MappingEditorScreen(
                         }
                     }
 
-                    // Floating Gear Icon (⚙) on selected component to jump directly into Configuration modal
+                    // Red ✕ Close/Delete button directly on top-right corner of EVERY keymap icon (GG Mouse Pro style)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                            .clickable {
+                                if (pendingBindControlId == control.id) pendingBindControlId = null
+                                onDeleteControl(control.id)
+                            }
+                            .testTag("control_close_${control.id}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Delete ${control.name}",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+
+                    // Floating Gear Icon (⚙) on bottom-right corner of selected component to configure
                     if (isSelected) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
+                                .align(Alignment.BottomEnd)
                                 .size(24.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF1D64F2))
@@ -837,8 +870,8 @@ fun MappingEditorScreen(
                                     onAddControl(ControlType.SCROLL_BINDING, "Mouse Scroll")
                                     showAddPalette = false
                                 }
-                                PaletteComponentTile(Icons.Outlined.Tune, "Quick Seq", "add_macro") {
-                                    onAddControl(ControlType.HOLD_POINT, "Quick Sequence")
+                                PaletteComponentTile(Icons.Outlined.Tune, "Macro / Combo", "add_macro") {
+                                    onAddControl(ControlType.MACRO_COMBO, "Macro Combo")
                                     showAddPalette = false
                                 }
                             }
@@ -847,16 +880,16 @@ fun MappingEditorScreen(
                                     onAddControl(ControlType.WASD_MOVEMENT, "WASD Joystick")
                                     showAddPalette = false
                                 }
-                                PaletteComponentTile(Icons.Outlined.Visibility, "FPS View", "add_fps_view") {
-                                    onAddControl(ControlType.CAMERA_LOOK_EXPERIMENTAL, "FPS View")
+                                PaletteComponentTile(Icons.Outlined.Visibility, "FPS Aim", "add_fps_view") {
+                                    onAddControl(ControlType.CAMERA_LOOK_EXPERIMENTAL, "FPS Aim")
                                     showAddPalette = false
                                 }
                                 PaletteComponentTile(Icons.Outlined.RemoveRedEye, "Free Look", "add_free_look") {
-                                    onAddControl(ControlType.CAMERA_LOOK_EXPERIMENTAL, "Free Look")
+                                    onAddControlAt(ControlType.CAMERA_LOOK_EXPERIMENTAL, 0.78f, 0.30f, "Free Look", "KEY_ALT_LEFT")
                                     showAddPalette = false
                                 }
-                                PaletteComponentTile(Icons.Outlined.Widgets, "Mouse Pick", "add_mouse_pick") {
-                                    onAddControl(ControlType.MOUSE_BUTTON, "Mouse Pick")
+                                PaletteComponentTile(Icons.Outlined.Widgets, "Fire / LMB", "add_mouse_pick") {
+                                    onAddControl(ControlType.MOUSE_BUTTON, "Fire")
                                     showAddPalette = false
                                 }
                             }
@@ -930,8 +963,8 @@ fun MappingEditorScreen(
                             )
                             Text(
                                 text = selectedControl?.let {
-                                    "${it.name} [${it.inputCode}] · (${String.format(Locale.US, "%.2f", it.x)}, ${String.format(Locale.US, "%.2f", it.y)}) · Double-tap canvas to add"
-                                } ?: "Double-click / double-tap anywhere to spawn a key · Tap gear to configure",
+                                    "${it.name} [${it.inputCode}] · (${String.format(Locale.US, "%.2f", it.x)}, ${String.format(Locale.US, "%.2f", it.y)}) · Tap empty space to add"
+                                } ?: "Tap empty space anywhere to add a key · Tap × on any icon to remove",
                                 style = NovaMonoSmall,
                                 color = Color(0xFF94A3B8),
                                 maxLines = 1,
@@ -1307,6 +1340,39 @@ private fun ControlInspectorSheet(
     var inputDevice by remember(control.id) { mutableStateOf(control.inputDevice) }
     var actionType by remember(control.id) { mutableStateOf(control.actionType) }
     var behaviorSpec by remember(control.id) { mutableStateOf(ControlBehaviorSpec.decode(control.holdBehavior)) }
+    var recoilSpeed by remember(control.id) {
+        mutableStateOf(
+            control.holdBehavior.split("|")
+                .firstOrNull { it.startsWith("recoil=") }
+                ?.removePrefix("recoil=")
+                ?.toFloatOrNull() ?: 0f,
+        )
+    }
+    var recoilDelayMs by remember(control.id) {
+        mutableStateOf(
+            control.holdBehavior.split("|")
+                .firstOrNull { it.startsWith("recoilDelay=") }
+                ?.removePrefix("recoilDelay=")
+                ?.toIntOrNull() ?: 80,
+        )
+    }
+    var macroSteps by remember(control.id) {
+        mutableStateOf(
+            control.holdBehavior.split("|")
+                .firstOrNull { it.startsWith("macro=") }
+                ?.removePrefix("macro=")
+                ?.split(";")
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+                .ifEmpty {
+                    if (control.type == ControlType.MACRO_COMBO) {
+                        listOf("${String.format(Locale.US, "%.2f", control.x)},${String.format(Locale.US, "%.2f", control.y)},60,55")
+                    } else {
+                        emptyList()
+                    }
+                },
+        )
+    }
     var sceneTag by remember(control.id) { mutableStateOf(control.groupId.orEmpty()) }
     var size by remember(control.id) { mutableStateOf(control.width) }
     var sensMult by remember(control.id) { mutableStateOf(control.sensitivityMultiplier) }
@@ -1456,6 +1522,107 @@ private fun ControlInspectorSheet(
                     }
                 }
             }
+            // Smart Recoil Compensation (Fire / Left-Click Node)
+            if (control.type == ControlType.MOUSE_BUTTON || actionType == ActionType.MOUSE_CLICK) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = novaColors.surfaceElevated,
+                        border = BorderStroke(1.dp, novaColors.border),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("Smart Recoil Compensation (Fire Node)", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = "Downward Drag Speed: ${recoilSpeed.roundToInt()} px/s ${if (recoilSpeed < 1f) "(OFF)" else ""}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Slider(
+                                value = recoilSpeed,
+                                onValueChange = { recoilSpeed = it },
+                                valueRange = 0f..600f,
+                            )
+                            Text("Activation Delay: $recoilDelayMs ms", style = MaterialTheme.typography.bodySmall)
+                            Slider(
+                                value = recoilDelayMs.toFloat(),
+                                onValueChange = { recoilDelayMs = it.roundToInt() },
+                                valueRange = 0f..350f,
+                            )
+                        }
+                    }
+                }
+            }
+            // Macro / Combo Multi-Step Builder
+            if (control.type == ControlType.MACRO_COMBO || actionType == ActionType.MACRO_COMBO) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = novaColors.surfaceElevated,
+                        border = BorderStroke(1.dp, novaColors.border),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Macro / Combo Steps (${macroSteps.size})", style = MaterialTheme.typography.titleSmall)
+                                TextButton(
+                                    onClick = {
+                                        val nextX = (control.x + (macroSteps.size * 0.03f)).coerceIn(0.05f, 0.95f)
+                                        val nextY = (control.y - (macroSteps.size * 0.02f)).coerceIn(0.05f, 0.95f)
+                                        macroSteps = macroSteps + "${String.format(Locale.US, "%.2f", nextX)},${String.format(Locale.US, "%.2f", nextY)},75,55"
+                                    },
+                                ) { Text("+ Add Step") }
+                            }
+                            macroSteps.forEachIndexed { idx, step ->
+                                val parts = step.split(",")
+                                val sx = parts.getOrNull(0) ?: "0.50"
+                                val sy = parts.getOrNull(1) ?: "0.50"
+                                val delayMs = parts.getOrNull(2) ?: "60"
+                                val holdMs = parts.getOrNull(3) ?: "55"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "#${idx + 1}: Tap($sx, $sy) · Wait ${delayMs}ms · Hold ${holdMs}ms",
+                                        style = NovaMonoSmall,
+                                        color = novaColors.cyan,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (macroSteps.size > 1) {
+                                        IconButton(
+                                            onClick = {
+                                                macroSteps = macroSteps.filterIndexed { i, _ -> i != idx }
+                                            },
+                                            modifier = Modifier.size(28.dp),
+                                        ) {
+                                            Icon(Icons.Outlined.Delete, contentDescription = "Remove step", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Smart Cast / MOBA Skill Info
+            if (control.type == ControlType.MOBA_SMART_CAST || actionType == ActionType.MOBA_SMART_CAST) {
+                item {
+                    NovaWarningBanner(
+                        title = "MOBA Smart Cast Active",
+                        message = "Pressing '${inputCode}' holds this skill button and drags outward along your live mouse cursor direction using the Button Size slider as cast radius.",
+                        isInfo = true,
+                    )
+                }
+            }
             // Smart Adjust 4-way Micro-Nudge Bar (0.005 precision)
             item {
                 Surface(
@@ -1569,13 +1736,22 @@ private fun ControlInspectorSheet(
                     }
                     Button(
                         onClick = {
+                            val encodedBehavior = buildString {
+                                append(behaviorSpec.encode())
+                                if (recoilSpeed >= 1f) {
+                                    append("|recoil=${recoilSpeed.roundToInt()}|recoilDelay=$recoilDelayMs")
+                                }
+                                if (macroSteps.isNotEmpty() && (control.type == ControlType.MACRO_COMBO || actionType == ActionType.MACRO_COMBO)) {
+                                    append("|macro=${macroSteps.joinToString(";")}")
+                                }
+                            }
                             onSaveControl(
                                 control.copy(
                                     name = name.trim().ifBlank { control.name },
                                     inputCode = inputCode.trim().ifBlank { "UNBOUND" },
                                     inputDevice = inputDevice,
                                     actionType = actionType,
-                                    holdBehavior = behaviorSpec.encode(),
+                                    holdBehavior = encodedBehavior,
                                     groupId = sceneTag.trim().ifBlank { null },
                                     width = size,
                                     height = size,

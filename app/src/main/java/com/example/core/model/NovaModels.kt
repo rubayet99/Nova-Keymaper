@@ -53,7 +53,9 @@ enum class ControlType(
     MOUSE_BUTTON("mouse_button", "Mouse Click", ActionType.MOUSE_CLICK, "verified_backend", 0.075f),
     SCROLL_BINDING("scroll_binding", "Mouse Scroll", ActionType.MOUSE_SCROLL, "verified_backend", 0.08f),
     SWIPE_PATH("swipe_path", "Swipe Path", ActionType.SWIPE, "accessibility_gesture_or_verified_backend", 0.14f),
-    CAMERA_LOOK_EXPERIMENTAL("camera_look_experimental", "Aim / Look (Exp.)", ActionType.CAMERA_LOOK_EXPERIMENTAL, "privileged_relative_pointer_backend", 0.16f),
+    CAMERA_LOOK_EXPERIMENTAL("camera_look_experimental", "Aim / Camera", ActionType.CAMERA_LOOK_EXPERIMENTAL, "uid2000_daemon_or_verified_backend", 0.16f),
+    MACRO_COMBO("macro_combo", "Macro / Combo", ActionType.MACRO_COMBO, "uid2000_daemon_or_accessibility", 0.085f),
+    MOBA_SMART_CAST("moba_smart_cast", "MOBA Smart Cast", ActionType.MOBA_SMART_CAST, "uid2000_daemon_or_verified_backend", 0.14f),
     KEYBOARD_SHORTCUT("keyboard_shortcut", "Key Shortcut", ActionType.KEYBOARD_SHORTCUT, "accessibility_gesture_or_verified_backend", 0.08f);
 
     companion object {
@@ -73,7 +75,9 @@ enum class ActionType(
     JOYSTICK("joystick", "Joystick", "touch_region"),
     MOUSE_CLICK("mouse_click", "Mouse Click", "touch_point"),
     MOUSE_SCROLL("mouse_scroll", "Mouse Scroll", "scroll_region"),
-    CAMERA_LOOK_EXPERIMENTAL("camera_look_experimental", "Aim/Look (Experimental)", "camera_look"),
+    CAMERA_LOOK_EXPERIMENTAL("camera_look_experimental", "Aim / Camera Lock", "camera_look"),
+    MACRO_COMBO("macro_combo", "Macro Sequence", "macro_sequence"),
+    MOBA_SMART_CAST("moba_smart_cast", "MOBA Smart Cast", "directional_cast"),
     KEYBOARD_SHORTCUT("keyboard_shortcut", "Keyboard Shortcut", "touch_point");
 
     companion object {

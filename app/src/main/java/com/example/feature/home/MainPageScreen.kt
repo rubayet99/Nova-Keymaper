@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,16 +28,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -50,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -61,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.adb.ActivationStage
+import com.example.adb.DaemonActivationState
 import com.example.core.datastore.ActivationMode
 import com.example.core.designsystem.LocalNovaStrings
 import com.example.core.device.SystemChecksSnapshot
@@ -68,14 +76,18 @@ import com.example.core.model.GameInfo
 import com.example.core.model.KeymapProfile
 import com.example.input.InputEngineSnapshot
 import com.example.ui.theme.LocalNovaColors
+import com.example.ui.theme.NovaMonoSmall
 
 @Composable
 fun MainPageScreen(
     snapshot: InputEngineSnapshot,
     systemChecks: SystemChecksSnapshot,
+    adbState: DaemonActivationState,
     selectedActivationMode: ActivationMode,
     myGames: List<GameInfo>,
     activeProfile: KeymapProfile?,
+    onOneClickActivate: () -> Unit,
+    onStopDaemon: () -> Unit,
     onSelectActivationMode: (ActivationMode) -> Unit,
     onOpenWirelessTool: () -> Unit,
     onOpenActivationCenter: () -> Unit,
@@ -92,22 +104,20 @@ fun MainPageScreen(
     var showActivationPrompt by remember { mutableStateOf(false) }
     var selectedGameOptions by remember { mutableStateOf<GameInfo?>(null) }
 
-    val isBackendReady = snapshot.accessibilityBound ||
-        snapshot.shizukuInfo?.isBinderAlive == true
-
-    val activationBannerText = when {
-        snapshot.accessibilityBound ->
-            "Accessibility Gesture Service running (${selectedActivationMode.label} mode)"
-        snapshot.shizukuInfo?.isBinderAlive == true ->
-            "Shizuku binder reachable — permission check required"
-        else ->
-            "Not activated. Select an activation mode (${selectedActivationMode.label}) to configure input."
-    }
+    val daemonAlive = adbState.daemonHealth.isAlive
+    val isBusy = adbState.stage in setOf(
+        ActivationStage.PAIRING_HANDSHAKE,
+        ActivationStage.ENABLING_ADB_WIFI,
+        ActivationStage.DISCOVERING_PORT,
+        ActivationStage.AUTHENTICATING_RSA,
+        ActivationStage.SPAWNING_DAEMON,
+    )
+    val isAnyBackendReady = daemonAlive || snapshot.accessibilityBound || snapshot.shizukuInfo?.isBinderAlive == true
 
     val permissionsBannerText = if (systemChecks.allRequiredPermissionsGranted) {
-        "Required Permissions Granted"
+        "Overlay & System Permissions Ready"
     } else {
-        "Required Permissions Needed"
+        "Required Permissions Needed (Overlay & Notifications)"
     }
 
     Column(
@@ -116,7 +126,7 @@ fun MainPageScreen(
             .background(MaterialTheme.colorScheme.background)
             .testTag("dashboard_screen"),
     ) {
-        // Simple centered top app header (Screenshot 6)
+        // Centered top header
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
@@ -140,15 +150,182 @@ fun MainPageScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Banner 1: Activation Status Banner + "Activate" pill button
-        StatusActionBanner(
-            text = activationBannerText,
-            buttonText = if (isBackendReady) "Active" else "Activate",
-            buttonColor = if (isBackendReady) novaColors.success else MaterialTheme.colorScheme.primary,
-            onActionClick = { showActivationPrompt = true },
-            buttonTestTag = "home_activate_button",
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+        // Hero 1-Click Auto-Activation Card (Standalone Wireless Debugging · NO Shizuku · NO Root)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .testTag("home_one_click_card"),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(
+                1.dp,
+                if (daemonAlive) novaColors.success.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+            ),
+            color = Color.Transparent,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            colors = if (daemonAlive) {
+                                listOf(Color(0xFF0A241E), Color(0xFF0C1C2E))
+                            } else {
+                                listOf(Color(0xFF0D1E40), Color(0xFF081226))
+                            },
+                        ),
+                    )
+                    .padding(14.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    daemonAlive -> Icons.Outlined.CheckCircle
+                                    adbState.isPaired -> Icons.Outlined.Bolt
+                                    else -> Icons.Outlined.Wifi
+                                },
+                                contentDescription = null,
+                                tint = if (daemonAlive) Color(0xFF00E676) else Color(0xFF00D2FF),
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column {
+                                Text(
+                                    text = when {
+                                        daemonAlive -> "UID ${adbState.daemonHealth.uid} Daemon Active"
+                                        adbState.isPaired -> "1-Click Wireless Activation Ready"
+                                        else -> "Standalone Wireless Activation"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                )
+                                Text(
+                                    text = adbState.statusMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xCCBFD8FF),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Button(
+                            onClick = {
+                                when {
+                                    daemonAlive -> onStopDaemon()
+                                    adbState.isPaired -> onOneClickActivate()
+                                    else -> onOpenWirelessTool()
+                                }
+                            },
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = when {
+                                    daemonAlive -> novaColors.success
+                                    adbState.isPaired -> Color(0xFF1D64F2)
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
+                                contentColor = Color.White,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.testTag("home_activate_button"),
+                        ) {
+                            if (isBusy) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Activating", style = MaterialTheme.typography.labelLarge)
+                            } else {
+                                Text(
+                                    text = when {
+                                        daemonAlive -> "Active"
+                                        adbState.isPaired -> "Activate"
+                                        else -> "Pair Now"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+
+                    // Status pills row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Key,
+                                contentDescription = null,
+                                tint = if (adbState.isPaired) Color(0xFF69F0AE) else Color(0xFF90A4AE),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = if (adbState.isPaired) {
+                                    "RSA Paired · ${if (adbState.hasWriteSecureSettings) "Auto Wi-Fi ADB ✓" else "Standalone · Zero Shizuku"}"
+                                } else {
+                                    "Standalone Wireless · No Shizuku · No Root"
+                                },
+                                style = NovaMonoSmall,
+                                color = Color(0xB3E2F1FF),
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = onOpenWirelessTool,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("home_open_pairing_helper"),
+                            ) {
+                                Text(
+                                    text = if (adbState.isPaired) "Pairing" else "1-Time Pair",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF00D2FF),
+                                )
+                            }
+                            TextButton(
+                                onClick = { showActivationPrompt = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("home_other_modes_button"),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Tune,
+                                    contentDescription = "Activation modes",
+                                    tint = Color(0xCCBFD8FF),
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = isAnyBackendReady && !daemonAlive) {
+                        Text(
+                            text = "Fallback backend active: ${snapshot.activeBackendName}",
+                            style = NovaMonoSmall,
+                            color = Color(0xFF80D8FF),
+                        )
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -162,9 +339,9 @@ fun MainPageScreen(
             modifier = Modifier.padding(horizontal = 16.dp),
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // "My Games: (+)" header (Screenshot 6)
+        // "My Games: (+)" header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -211,7 +388,7 @@ fun MainPageScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // My Games Grid
         if (myGames.isEmpty()) {
@@ -223,7 +400,7 @@ fun MainPageScreen(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Column(
-                    modifier = Modifier.padding(top = 48.dp),
+                    modifier = Modifier.padding(top = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -247,7 +424,7 @@ fun MainPageScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "Tap the + button next to My Games to add your installed games and launch them with your custom keymap.",
+                        text = "Add your installed games to launch them with automatic 1-click activation, floating HUD overlay, and per-game JSON keymaps.",
                         style = MaterialTheme.typography.bodySmall,
                         color = novaColors.textSecondary,
                         textAlign = TextAlign.Center,
@@ -283,7 +460,6 @@ fun MainPageScreen(
         }
     }
 
-    // Activation Method Prompt Dialog (Screenshot 1)
     if (showActivationPrompt) {
         ActivationModePromptDialog(
             onDismiss = { showActivationPrompt = false },
@@ -298,7 +474,6 @@ fun MainPageScreen(
         )
     }
 
-    // Clean Game Action Dialog when tapping a game tile
     selectedGameOptions?.let { game ->
         AlertDialog(
             onDismissRequest = { selectedGameOptions = null },
@@ -312,7 +487,7 @@ fun MainPageScreen(
                     )
                     Text(
                         text = if (game.profileCount > 0) {
-                            "${game.profileCount} saved keymap profile(s)"
+                            "${game.profileCount} saved keymap profile(s) · Auto-loads on Play"
                         } else {
                             "No custom keymap yet — uses active layout or Official Keymap."
                         },
@@ -442,9 +617,6 @@ private fun MyGameTile(
     }
 }
 
-/**
- * Exact clean centered Prompt dialog matching Screenshot 1.
- */
 @Composable
 fun ActivationModePromptDialog(
     onDismiss: () -> Unit,
@@ -470,12 +642,12 @@ fun ActivationModePromptDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Prompt",
+                        text = "Activation Method",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Please select the activation method. If you want to change it later, you can do so in More → Activation Mode.",
+                        text = "Standalone Wireless Debugging activates directly on-device with 1-Click after one-time pairing — Shizuku is NOT needed.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = novaColors.textSecondary,
                         textAlign = TextAlign.Center,
@@ -483,12 +655,10 @@ fun ActivationModePromptDialog(
                 }
 
                 val options = listOf(
-                    ActivationMode.SHIZUKU to "Shizuku",
-                    ActivationMode.ANOTHER_PHONE to "By another phone",
-                    ActivationMode.WIRELESS to "Wireless activation",
-                    ActivationMode.WIRED_PC to "Wired/Computer activation",
-                    ActivationMode.ROOT to "Root activation",
-                    ActivationMode.ACCESSIBILITY to "Accessibility Gesture Service",
+                    ActivationMode.WIRELESS to "Wireless Debugging (1-Click · Recommended)",
+                    ActivationMode.WIRED_PC to "Wired / Computer ADB",
+                    ActivationMode.ACCESSIBILITY to "Accessibility Fallback (Basic Gestures)",
+                    ActivationMode.ROOT to "Root Activation (Optional)",
                 )
 
                 options.forEach { (mode, label) ->

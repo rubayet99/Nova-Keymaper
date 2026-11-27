@@ -76,6 +76,11 @@ fun MouseTestScreen(
     var invertY by remember { mutableStateOf(false) }
     var activeButtons by remember { mutableStateOf<Set<String>>(emptySet()) }
     var cumulativeScrollY by remember { mutableFloatStateOf(0f) }
+    var currentHz by remember { mutableFloatStateOf(0f) }
+    var peakHz by remember { mutableFloatStateOf(0f) }
+    var avgIntervalMs by remember { mutableFloatStateOf(0f) }
+    val recentTimestampsNs = remember { ArrayDeque<Long>() }
+    var hzHistory by remember { mutableStateOf<List<Float>>(emptyList()) }
 
     Scaffold(
         modifier = modifier
@@ -83,7 +88,7 @@ fun MouseTestScreen(
             .testTag("mouse_test_screen"),
         topBar = {
             TopAppBar(
-                title = { Text("Mouse & Pointer Test") },
+                title = { Text("Mouse & Polling Rate Test") },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("mouse_test_back")) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
@@ -92,6 +97,11 @@ fun MouseTestScreen(
                 actions = {
                     IconButton(onClick = {
                         cumulativeScrollY = 0f
+                        currentHz = 0f
+                        peakHz = 0f
+                        avgIntervalMs = 0f
+                        recentTimestampsNs.clear()
+                        hzHistory = emptyList()
                         onClear()
                     }) {
                         Icon(Icons.Outlined.ClearAll, contentDescription = "Clear mouse events")
@@ -110,10 +120,61 @@ fun MouseTestScreen(
         ) {
             item {
                 NovaWarningBanner(
-                    title = "In-App Pointer Test",
-                    message = "Visualizes real pointer movement, left/right/middle buttons, and scroll wheel events delivered to Nova Keymapper. Does not claim global system-wide mouse capture or universal 3D camera-look.",
+                    title = "Hardware Pointer & Polling Rate Diagnostic",
+                    message = "Move your USB or Bluetooth mouse rapidly inside the test pad below to measure real-time polling rate (Hz), inter-event interval (ms), clicks, and scroll wheel deltas.",
                     isInfo = true,
                 )
+            }
+
+            // Live Mouse Polling Rate Monitor Card
+            item {
+                NovaCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text("Polling Rate Monitor", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Avg Interval: ${String.format(Locale.US, "%.2f", avgIntervalMs)} ms · Peak: ${peakHz.toInt()} Hz",
+                                style = NovaMonoSmall,
+                                color = novaColors.textSecondary,
+                            )
+                        }
+                        NovaBadge(
+                            text = "${currentHz.toInt()} Hz",
+                            tint = when {
+                                currentHz >= 450f -> novaColors.success
+                                currentHz >= 120f -> novaColors.cyan
+                                else -> novaColors.warning
+                            },
+                        )
+                    }
+                    if (hzHistory.size >= 2) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                        ) {
+                            val maxVal = (hzHistory.maxOrNull() ?: 125f).coerceAtLeast(125f)
+                            val stepX = size.width / (hzHistory.size - 1).coerceAtLeast(1)
+                            for (i in 1 until hzHistory.size) {
+                                val x1 = (i - 1) * stepX
+                                val y1 = size.height - (hzHistory[i - 1] / maxVal) * size.height
+                                val x2 = i * stepX
+                                val y2 = size.height - (hzHistory[i] / maxVal) * size.height
+                                drawLine(
+                                    color = novaColors.cyan,
+                                    start = Offset(x1, y1),
+                                    end = Offset(x2, y2),
+                                    strokeWidth = 3f,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             item {
@@ -149,6 +210,21 @@ fun MouseTestScreen(
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val change = event.changes.firstOrNull() ?: continue
+                                    val nowNs = System.nanoTime()
+                                    recentTimestampsNs.addLast(nowNs)
+                                    while (recentTimestampsNs.size > 1 && nowNs - recentTimestampsNs.first() > 1_000_000_000L) {
+                                        recentTimestampsNs.removeFirst()
+                                    }
+                                    if (recentTimestampsNs.size >= 2) {
+                                        val spanSec = ((recentTimestampsNs.last() - recentTimestampsNs.first()) / 1_000_000_000.0)
+                                            .coerceAtLeast(0.01)
+                                        val measuredHz = ((recentTimestampsNs.size - 1) / spanSec).toFloat().coerceIn(0f, 8000f)
+                                        currentHz = measuredHz
+                                        if (measuredHz > peakHz) peakHz = measuredHz
+                                        avgIntervalMs = if (measuredHz > 0.1f) 1000f / measuredHz else 0f
+                                        hzHistory = (hzHistory + measuredHz).takeLast(40)
+                                    }
+
                                     val pos = change.position
                                     val rawDx = (pos.x - lastPos.x) * sensX * if (invertX) -1f else 1f
                                     val rawDy = (pos.y - lastPos.y) * sensY * if (invertY) -1f else 1f

@@ -2,10 +2,24 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Optional overlay permission for the user-controlled floating gaming toolbar -->
+    <!-- Floating HUD & Interactive Overlay Editor -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Privacy-conscious targeted package visibility instead of QUERY_ALL_PACKAGES -->
+    <!-- Local loopback ADB Wireless Debugging & mDNS (NsdManager) discovery -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Foreground Service (Overlay HUD & Pairing Helper) + Notification Reply on Android 13+ -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Auto-granted by the local UID 2000 daemon on first activation to enable 1-click adb_wifi_enabled -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Targeted launcher package visibility (Play-policy compliant alternative to QUERY_ALL_PACKAGES) -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -37,7 +51,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Minimal Accessibility Service: user-triggered gesture dispatch only, never reads screen content -->
+        <!-- Minimal Accessibility Service: user-triggered gesture dispatch fallback -->
         <service
             android:name=".service.accessibility.NovaAccessibilityService"
             android:exported="false"
@@ -51,10 +65,24 @@
                 android:resource="@xml/nova_accessibility_service_config" />
         </service>
 
-        <!-- Optional Floating Toolbar Service (requires user-granted SYSTEM_ALERT_WINDOW) -->
+        <!-- Floating Overlay HUD & Interactive Mapping Studio Service -->
         <service
             android:name=".service.overlay.FloatingToolbarService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-controlled floating keyboard and mouse keymapping HUD overlay and first-time wireless debugging pairing helper." />
+        </service>
+
+        <!-- Inline Notification Reply Receiver for Android 11+ Wireless Debugging 6-Digit Pairing Code -->
+        <receiver
+            android:name=".adb.AdbPairingReplyReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.nova.action.SUBMIT_PAIRING_CODE" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

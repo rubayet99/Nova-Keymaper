@@ -74,6 +74,7 @@ fun MoreScreen(
     onOpenActivationCenter: () -> Unit,
     onOpenPermissions: () -> Unit,
     onSetTouchCompatible: (Boolean) -> Unit,
+    onSetGameOnlyOverlay: (Boolean) -> Unit,
     onSetMouseCursor: (MouseCursorStyle, Float) -> Unit,
     onToggleToolbar: (Boolean) -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -231,6 +232,42 @@ fun MoreScreen(
             }
         }
 
+        // Game-Only Auto-Hide Floating Overlay (GG Mouse Pro default behavior)
+        item {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Game-Only Floating Overlay",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Show the floating icon only when a game is open (auto-hide on Home & inside app)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = novaColors.textSecondary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = preferences.gameOnlyOverlayMode,
+                        onCheckedChange = onSetGameOnlyOverlay,
+                        modifier = Modifier.testTag("more_game_only_overlay_switch"),
+                    )
+                }
+                HorizontalDivider(
+                    color = novaColors.border.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+        }
+
         // Floating Toolbar Quick Toggle
         item {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -243,13 +280,17 @@ fun MoreScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Floating HUD Quick Bar",
+                            text = "Floating HUD Service",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = if (systemChecks.overlayPermissionGranted) {
-                                "Show top-center Nova badge overlay above apps"
+                                if (preferences.gameOnlyOverlayMode) {
+                                    "Armed in background — overlay icon appears automatically when a game opens"
+                                } else {
+                                    "Show floating Nova badge overlay above all apps"
+                                }
                             } else {
                                 "Requires Overlay Window Permission"
                             },
@@ -394,11 +435,10 @@ fun MoreScreen(
             title = { Text("Activate Another Device") },
             text = {
                 Text(
-                    text = "To assist another Android phone:\n" +
-                        "1. Enable Developer Options & USB Debugging on the target phone.\n" +
-                        "2. Connect both phones using a USB-C OTG cable or use NOVA KEYMAPPER PC over USB/Wireless ADB.\n" +
-                        "3. Approve the RSA fingerprint prompt manually on the target phone.\n" +
-                        "4. Verify Shizuku or Accessibility status inside Nova Keymapper on the target phone.",
+                    text = "To activate another Android phone:\n" +
+                        "1. Enable Developer Options & Wireless Debugging (or USB Debugging) on the target phone.\n" +
+                        "2. On Android 11+, simply open Wireless Auto-Activation directly on that phone (no PC, no Shizuku, no Root needed).\n" +
+                        "3. On Android 10 or below, connect via USB-C OTG or PC ADB and approve the RSA prompt.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             },
